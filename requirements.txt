@@ -1,0 +1,12 @@
+# 기본
+numpy==1.26.4
+pandas==2.3.3
+matplotlib
+seaborn
+plotly
+altair
+
+# 주식 관련 패키지
+finance-datareader==0.9.101
+yfinance
+streamlit==1.30.0
