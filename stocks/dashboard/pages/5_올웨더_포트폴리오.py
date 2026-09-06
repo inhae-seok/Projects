@@ -12,9 +12,12 @@ from allweather import (
     compute_rebalance,
     compute_risk,
     correlation_matrix,
+    describe_period,
+    drawdown_attribution,
     get_current_prices,
     get_default_weights,
     get_price_history,
+    get_price_history_raw,
     resolve_codes,
 )
 
@@ -64,7 +67,9 @@ if st.sidebar.button("데이터 새로고침"):
 # ---------------------------------------------------------------------------
 codes = resolve_codes(us_equity_name)
 prices = get_current_prices(us_equity_name)
+raw_history = get_price_history_raw(days, us_equity_name)
 history = get_price_history(days, us_equity_name)
+period = describe_period(raw_history, days)
 
 # 구성 종목 안내
 const_caption = " · ".join(
@@ -186,7 +191,22 @@ st.dataframe(
 # ③ 성과 모니터링
 # ---------------------------------------------------------------------------
 st.header("② 성과 모니터링")
-st.caption(f"기간: 최근 {horizon} · 포트폴리오 지수는 고정비중 일일 리밸런싱 가정(시작=100)")
+
+# 선택한 기간과 실제 반영 기간이 다를 수 있다 (ETF 상장일 차이로 교집합이 잘림)
+if period and period["truncated"]:
+    st.warning(
+        f"**'{horizon}'을 선택했지만 실제 반영 기간은 "
+        f"{period['start']} ~ {period['end']} (약 {period['years']}년 · {period['rows']}거래일)입니다.** "
+        f"'{period['limiting_asset']}'({codes[period['limiting_asset']]['name']})의 데이터가 "
+        f"{period['limiting_start']}부터라, 네 자산군이 모두 존재하는 공통 구간만 사용합니다. "
+        f"아래 지표를 '{horizon}치'로 해석하지 마세요."
+    )
+elif period:
+    st.caption(
+        f"반영 기간 {period['start']} ~ {period['end']} · "
+        f"{period['rows']}거래일(약 {period['years']}년)"
+    )
+st.caption("포트폴리오 지수는 고정비중 일일 리밸런싱 가정(시작=100)")
 
 if history.empty:
     st.warning("가격 시계열을 불러올 수 없습니다.")
@@ -194,10 +214,21 @@ else:
     index_series = compute_portfolio_index(history, weights)
     risk = compute_risk(index_series)
 
-    rm = st.columns(3)
+    rm = st.columns(5)
     rm[0].metric("기간 수익률", f"{risk.get('total_return', 0):.2f}%")
     rm[1].metric("연환산 변동성", f"{risk.get('volatility', 0):.2f}%")
-    rm[2].metric("최대낙폭(MDD)", f"{risk.get('mdd', 0):.2f}%")
+    rm[2].metric(
+        "최대낙폭(MDD)", f"{risk.get('mdd', 0):.2f}%",
+        help="이 구간에서 관측된 최악의 낙폭. 앞으로의 손실 상한이 아니라, 기간을 넓히면 더 깊어질 수 있는 '하한'에 가깝다.",
+    )
+    rm[3].metric(
+        "현재 낙폭", f"{risk.get('current_dd', 0):.2f}%",
+        help="전고점 대비 지금 위치. 0%면 오늘이 신고가.",
+    )
+    rm[4].metric(
+        "물속 경과", f"{risk.get('underwater_days', 0)}일",
+        help="마지막 신고가 이후 지난 일수. 낙폭의 깊이보다 이 기간이 길수록 버티기 어렵다.",
+    )
 
     perf_cols = st.columns(2)
     with perf_cols[0]:
@@ -271,6 +302,21 @@ else:
     with risk_cols[0]:
         st.markdown("**Drawdown (낙폭)**")
         if "drawdown" in risk:
+            # 최대낙폭 구간을 회복했는지 여부 — 깊이만큼 '기간'이 중요하다
+            if risk["recovered"]:
+                st.success(
+                    f"최대낙폭 구간 **회복 완료** · "
+                    f"{risk['mdd_peak'].date()} 고점 → {risk['mdd_trough'].date()} 저점"
+                    f"({risk['mdd']:.2f}%, {risk['mdd_days']}일) → "
+                    f"{risk['recovery_date'].date()} 회복(저점 후 {risk['recovery_days']}일)"
+                )
+            else:
+                st.warning(
+                    f"최대낙폭 구간 **회복 미완료** · "
+                    f"{risk['mdd_peak'].date()} 고점 → {risk['mdd_trough'].date()} 저점"
+                    f"({risk['mdd']:.2f}%, {risk['mdd_days']}일 하락) · "
+                    f"현재 {risk['current_dd']:.2f}%로 {risk['underwater_days']}일째 전고점 아래"
+                )
             dd = risk["drawdown"]
             dd_df = pd.DataFrame({"날짜": dd.index, "낙폭": dd.values})
             dd_chart = (
@@ -315,6 +361,58 @@ else:
                 )
             )
             st.altair_chart(heat + text, use_container_width=True)
+
+    # ---------------------------------------------------------------------
+    # MDD 구간 낙폭 기여도 — 그 낙폭을 만든 자산군은 어디인가
+    # ---------------------------------------------------------------------
+    st.markdown("**MDD 구간 낙폭 기여도**")
+    attr = drawdown_attribution(
+        history, weights, risk.get("mdd_peak"), risk.get("mdd_trough")
+    )
+    if attr.empty or risk.get("mdd", 0) == 0:
+        st.caption("이 구간에는 낙폭이 없습니다.")
+    else:
+        st.caption(
+            f"{risk['mdd_peak'].date()} 고점 → {risk['mdd_trough'].date()} 저점 구간을 자산군별로 분해 "
+            f"(기여도 합계 = MDD {risk['mdd']:.2f}%p). "
+            "기여도 = 비중 × 그 자산의 구간 하락폭이므로, 비중이 작아도 많이 빠지면 크게 잡힙니다. "
+            "양수(초록)는 하락을 완충한 자산입니다."
+        )
+        attr_cols = st.columns([3, 2])
+        with attr_cols[0]:
+            attr_chart = (
+                alt.Chart(attr)
+                .mark_bar(cornerRadiusEnd=3)
+                .encode(
+                    x=alt.X("낙폭 기여(%p):Q", title="낙폭 기여(%p)"),
+                    y=alt.Y("자산군:N", sort=attr["자산군"].tolist(), title=""),
+                    color=alt.condition(
+                        alt.datum["낙폭 기여(%p)"] >= 0,
+                        alt.value("#5AD8A6"),
+                        alt.value("#FF6B6B"),
+                    ),
+                    tooltip=[
+                        "자산군",
+                        alt.Tooltip("비중(%):Q", format=".1f"),
+                        alt.Tooltip("구간 수익률(%):Q", format=".2f"),
+                        alt.Tooltip("낙폭 기여(%p):Q", format="+.2f"),
+                        alt.Tooltip("기여율(%):Q", format=".1f"),
+                    ],
+                )
+                .properties(height=200)
+            )
+            st.altair_chart(attr_chart, use_container_width=True)
+        with attr_cols[1]:
+            st.dataframe(
+                attr.style.format({
+                    "비중(%)": "{:.1f}",
+                    "구간 수익률(%)": "{:+.2f}",
+                    "낙폭 기여(%p)": "{:+.2f}",
+                    "기여율(%)": "{:.1f}",
+                }),
+                hide_index=True,
+                use_container_width=True,
+            )
 
 st.divider()
 st.caption(
