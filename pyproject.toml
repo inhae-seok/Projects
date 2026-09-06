@@ -1,7 +1,41 @@
+[project]
+name = "projects"
+version = "0.1.0"
+description = "주식 대시보드(Quant + All Weather) 및 학습 노트 모음"
+requires-python = ">=3.10"
+dependencies = [
+    # 데이터 처리
+    "numpy==1.26.4",
+    "pandas==2.3.3",
+    # 시각화
+    "matplotlib",
+    "seaborn",
+    "plotly",
+    "altair",
+    # 주식 데이터
+    "finance-datareader==0.9.101",
+    "yfinance",
+    # 대시보드
+    "streamlit==1.30.0",
+]
+
+[dependency-groups]
+dev = [
+    "black",
+    "ruff",
+    "ipykernel",  # test.ipynb 실행용
+]
+
+# 애플리케이션(비패키지) 프로젝트 — 빌드/설치 대상이 아님
+[tool.uv]
+package = false
+
 [tool.black]
 line-length = 88
 target-version = ['py39', 'py310', 'py311']
 
 [tool.ruff]
 line-length = 88
+
+[tool.ruff.lint]
 ignore = ["E501"]
