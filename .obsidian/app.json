@@ -1,0 +1,10 @@
+{
+  "alwaysUpdateLinks": true,
+  "newLinkFormat": "relative",
+  "useMarkdownLinks": true,
+  "attachmentFolderPath": "./assets",
+  "defaultViewMode": "source",
+  "livePreview": true,
+  "showLineNumber": false,
+  "strictLineBreaks": false
+}

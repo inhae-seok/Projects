@@ -30,3 +30,22 @@ Thumbs.db
 
 # Claude Code local (machine-specific) settings
 .claude/settings.local.json
+
+# Obsidian (보관함 설정은 공유, 창 배치·캐시는 기기별이라 제외)
+.obsidian/workspace.json
+.obsidian/workspace-mobile.json
+.obsidian/cache
+.obsidian/plugins/*/data.json
+# 플러그인 번들은 용량이 크고 업데이트마다 히스토리가 불어남.
+# manifest.json만 남겨 '어떤 플러그인을 쓰는지' 기록하고, 코드는 각자 재설치.
+.obsidian/plugins/*/main.js
+.obsidian/plugins/*/styles.css
+.trash/
+
+# 데일리 노트 — 정제 전 날것 메모라 사내 정보가 그대로 들어가기 쉬움.
+# 정제해서 career/docs/ 로 승격할 때 가림 표기를 적용하는 전제.
+# 추적하려면 아래 한 줄을 지울 것.
+journal/
+
+# 이력서 내보내기 결과물 (원본은 같은 폴더의 .md)
+career/portfolio/*.docx
