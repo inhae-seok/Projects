@@ -1,0 +1,9 @@
+[project]
+name = "python-daily"
+version = "0.1.0"
+description = "Python 일일 코딩 학습"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "pandas",
+]
